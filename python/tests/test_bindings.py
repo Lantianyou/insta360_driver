@@ -41,7 +41,7 @@ def test_only_the_probed_modes_are_accepted(mode):
     # An arbitrary resolution id can put the camera in a junk mode or wedge it
     # until a power cycle, so the binding refuses one before the SDK sees it.
     reader = insta360.Reader()
-    with pytest.raises(ValueError, match='720, 1280 or 1920'):
+    with pytest.raises(ValueError, match='720, 1024, 1280 or 1920'):
         reader.start(mode=mode)
 
 
@@ -75,7 +75,10 @@ def test_streams_a_frame():
     with insta360.Reader() as reader:
         reader.start(mode=720, pixel_format='rgb8')
         frame = reader.read(timeout_ms=5000)
-        assert frame.image.shape == (720, 720, 3)
+        expected = (1024, 1024, 3) if reader.camera_name == 'Insta360 X6' else (720, 720, 3)
+        assert frame.image.shape == expected
         assert frame.image.dtype == np.uint8
         assert frame.arrival_mono <= frame.decoded_mono
-        assert frame.index == 1
+        assert frame.index >= 1
+        next_frame = reader.read(timeout_ms=2000)
+        assert next_frame.index > frame.index

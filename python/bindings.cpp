@@ -161,18 +161,21 @@ nb::object to_numpy(const Image& image) {
   return nb::cast(nb::ndarray<nb::numpy, std::uint8_t>(data, 3, shape, owner));
 }
 
-/// Only the modes probed good on an X3. An arbitrary resolution id can put the
-/// camera in a junk mode or wedge it until a power cycle.
+/// Only probed-good modes. An arbitrary resolution id on X3 can put the camera
+/// in a junk mode or wedge it until a power cycle. X6 always streams 2048x1024
+/// dual-fisheye (1024x1024 per lens) over RES_1920_960P30 (2).
 int resolution_id(int mode) {
   switch (mode) {
     case 720:
       return 9;
+    case 1024:
+      return 2;
     case 1280:
       return 1;
     case 1920:
       return 0;
     default:
-      throw nb::value_error("mode must be 720, 1280 or 1920");
+      throw nb::value_error("mode must be 720, 1024, 1280 or 1920");
   }
 }
 
@@ -294,6 +297,7 @@ class PyReader {
 
   bool running() const { return reader_.running(); }
   bool is_h265() const { return reader_.isH265(); }
+  std::string camera_name() const { return reader_.cameraName(); }
   std::string serial() const { return reader_.serial(); }
   std::string firmware() const { return reader_.firmware(); }
 
@@ -329,10 +333,11 @@ NB_MODULE(_core, m) {
       .def("start", &PyReader::start, "mode"_a = 720, "sensor"_a = "rear", "pixel_format"_a = "bgr8", "bitrate"_a = 2 * 1024 * 1024,
            "serial"_a = "", "start_retries"_a = 3,
            "Open the camera and start streaming. Blocks for a few seconds.\n\n"
-           "mode is 720, 1280 or 1920, the square fisheye modes probed good on an X3; "
-           "glass-to-glass is ~155, ~202 and ~262 ms. sensor is 'rear', 'front' or "
-           "'all'. pixel_format is 'bgr8', 'rgb8' or 'mono8', where mono8 is the free "
-           "Y plane. serial picks one camera; empty takes the first discovered.")
+           "mode is 720, 1024, 1280 or 1920 (X3 streams 720/1280/1920 square; X6 "
+           "always streams 1024x1024 per lens or 2048x1024 for 'all'). sensor is "
+           "'rear', 'front' or 'all'. pixel_format is 'bgr8', 'rgb8' or 'mono8', "
+           "where mono8 is the free Y plane. serial picks one camera; empty takes "
+           "the first discovered.")
       .def("stop", &PyReader::stop, "Stop streaming and close the session.")
       .def("read", &PyReader::read, "timeout_ms"_a = 200,
            "The next frame this reader has not seen. Raises TimeoutError if none "
@@ -342,6 +347,7 @@ NB_MODULE(_core, m) {
            "when a stale frame beats blocking.")
       .def_prop_ro("running", &PyReader::running)
       .def_prop_ro("is_h265", &PyReader::is_h265, "The codec the camera negotiated.")
+      .def_prop_ro("camera_name", &PyReader::camera_name, "Model name reported by the SDK (e.g. 'Insta360 X6').")
       .def_prop_ro("serial", &PyReader::serial)
       .def_prop_ro("firmware", &PyReader::firmware)
       // Takes and returns the Python object: a lambda returning PyReader & would

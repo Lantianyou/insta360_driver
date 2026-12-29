@@ -130,7 +130,7 @@ class ThreadedSource:
             which no stamp on this side can see. :meth:`latest` subtracts it, so
             what it reports is a shutter rather than an arrival. Whether the
             figure is right is exactly what :func:`measure` checks.
-        mode: 720, 1280 or 1920.
+        mode: 720, 1024, 1280 or 1920.
         sensor: ``rear``, ``front`` or ``all``.
         pixel_format: ``bgr8``, ``rgb8`` or ``mono8``.
         read_timeout_ms: passed to :meth:`Reader.read`; a timeout is retried, so
@@ -470,7 +470,7 @@ def run(source: FrameSource, flash: Flash, sensor_delay: float) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mode", type=int, default=720, choices=[720, 1280, 1920])
+    parser.add_argument("--mode", type=int, default=720, choices=[720, 1024, 1280, 1920])
     parser.add_argument("--sensor", default="rear", choices=["rear", "front", "all"])
     parser.add_argument("--pixel-format", default="rgb8", choices=["bgr8", "rgb8", "mono8"])
     parser.add_argument(

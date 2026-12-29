@@ -1,12 +1,17 @@
-// Insta360 X3 low-latency reader: single-lens fisheye preview over USB.
+// Insta360 low-latency reader: unstitched fisheye preview over USB.
 //
 // ROS-free. Opens the camera via CameraSDK, starts live streaming, patches
-// the SPS (the camera advertises a 6-frame reorder depth on an I/P-only
-// stream = +200ms in any compliant decoder), decodes H.264 with libavcodec
-// in low-delay mode, and delivers YUV 4:2:0 frames to a callback.
+// the H.264 SPS when needed (X3 advertises a 6-frame reorder depth on an
+// I/P-only stream = +200ms in any compliant decoder), decodes H.264/H.265
+// with libavcodec in low-delay mode, and delivers YUV 4:2:0 frames to a
+// callback.
 //
-// Latency (measured glass-to-glass, ArUco method, fw v1.1.6):
-//   720x720@30  ~155 ms      1280x1280@30  ~202 ms    1920x1920@30  ~262 ms
+// Supported models:
+//  - Insta360 X3 (H.264): single-lens 720x720 / 1280x1280 / 1920x1920 @30
+//    (measured glass-to-glass ~155 / ~202 / ~262 ms, fw v1.1.6).
+//  - Insta360 X6 (H.265): streams raw unstitched 2048x1024@30 dual-fisheye
+//    (zero reorder delay); rear/front requests zero-copy crop the left/right
+//    1024x1024 circular fisheye (X6 single-lens mode crops to rectilinear).
 //
 // IMPORTANT operational constraints:
 //  - Always destroy this object (clean StopLiveStreaming+Close). A killed
@@ -39,8 +44,9 @@ struct Frame {
 
 struct ReaderOptions {
   // Probed-good X3 modes: 9 -> 720x720, 1 -> 1280x1280, 0 -> 1920x1920.
-  // Anything else risks junk fallback modes; unsupported requests can wedge
-  // the camera.
+  // X6 always streams 2048x1024 dual-fisheye (1024x1024 per lens) over
+  // RES_1920_960P30 (2) and ignores arbitrary resolution overrides.
+  // Anything else on X3 risks junk fallback modes or wedging the camera.
   int resolution = 9;
   int sensor = 2;  // 1=front 2=rear 3=both
   int bitrate = 2 * 1024 * 1024;
@@ -78,6 +84,7 @@ class Reader {
 
   bool running() const { return running_; }
   bool isH265() const;  // codec negotiated with the camera (valid after start)
+  std::string cameraName() const;
   std::string serial() const;
   std::string firmware() const;
 

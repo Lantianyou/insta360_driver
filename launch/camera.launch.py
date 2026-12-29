@@ -12,7 +12,7 @@ def generate_launch_description():
         DeclareLaunchArgument("serial", default_value="",
                               description="device serial to open; empty = first found"),
         DeclareLaunchArgument("mode", default_value="720",
-                              description="720 | 1280 | 1920 (fisheye size)"),
+                              description="720 | 1024 | 1280 | 1920 (fisheye size; X6 streams 1024)"),
         DeclareLaunchArgument("pixel_format", default_value="bgr8",
                               description="bgr8 or mono8"),
         Node(

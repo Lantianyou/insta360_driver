@@ -53,6 +53,9 @@ class CameraNode : public rclcpp::Node {
     if (mode == "720") {
       shared.resolution = 9;
       width = 720;
+    } else if (mode == "1024") {
+      shared.resolution = 2;
+      width = 1024;
     } else if (mode == "1280") {
       shared.resolution = 1;
       width = 1280;
@@ -60,7 +63,7 @@ class CameraNode : public rclcpp::Node {
       shared.resolution = 0;
       width = 1920;
     } else {
-      RCLCPP_FATAL(get_logger(), "invalid mode '%s' (use 720 | 1280 | 1920)", mode.c_str());
+      RCLCPP_FATAL(get_logger(), "invalid mode '%s' (use 720 | 1024 | 1280 | 1920)", mode.c_str());
       throw std::invalid_argument("invalid mode");
     }
     if (sensor != "front" && sensor != "all" && sensor != "rear") {
@@ -87,6 +90,7 @@ class CameraNode : public rclcpp::Node {
       cam->name = spec.substr(0, colon);
       cam->frameId = cam->name;
       cam->widthHint = width;
+      cam->heightHint = width;
       cam->pubImage = create_publisher<Image>(cam->name + "/image_raw", qos);
       if (emitPackets)
         cam->pubPacket = create_publisher<FFMPEGPacket>(cam->name + "/image_raw/ffmpeg", rclcpp::QoS(rclcpp::KeepLast(10)).reliable());
@@ -102,8 +106,9 @@ class CameraNode : public rclcpp::Node {
         throw std::runtime_error("insta360 start failed");
       }
       if (c->reader.isH265()) c->encoding = "hevc";
-      RCLCPP_INFO(get_logger(), "camera '%s' streaming: serial=%s fw=%s mode=%s codec=%s", c->name.c_str(), c->reader.serial().c_str(),
-                  c->reader.firmware().c_str(), mode.c_str(), c->encoding.c_str());
+      RCLCPP_INFO(get_logger(), "camera '%s' streaming: model=%s serial=%s fw=%s mode=%s codec=%s", c->name.c_str(),
+                  c->reader.cameraName().c_str(), c->reader.serial().c_str(), c->reader.firmware().c_str(), mode.c_str(),
+                  c->encoding.c_str());
       cameras_.push_back(std::move(cam));
     }
 
@@ -132,6 +137,7 @@ class CameraNode : public rclcpp::Node {
     rclcpp::Publisher<FFMPEGPacket>::SharedPtr pubPacket;
     SwsContext* sws = nullptr;
     int widthHint = 720;
+    int heightHint = 720;
     int64_t frames = 0;
     // pts: 0-based counter like ffmpeg_image_transport's encoder; its decoder
     // rejects a wall-clock / AV_NOPTS_VALUE seed.
@@ -186,6 +192,7 @@ class CameraNode : public rclcpp::Node {
   void publishFrame(Camera& cam, const insta360::Frame& f) {
     const auto stamp = monoToRos(f.arrivalMono);
     cam.widthHint = f.width;
+    cam.heightHint = f.height;
     if (++cam.frames % 300 == 1)
       RCLCPP_INFO(get_logger(), "camera '%s' frame %ld: %dx%d, decode %.1fms", cam.name.c_str(), cam.frames, f.width, f.height,
                   (f.decodedMono - f.arrivalMono) * 1e3);
@@ -205,7 +212,7 @@ class CameraNode : public rclcpp::Node {
     msg->header.stamp = monoToRos(p.arrivalMono);
     msg->header.frame_id = cam.frameId;
     msg->width = cam.widthHint;
-    msg->height = cam.widthHint;  // fisheye modes are square
+    msg->height = cam.heightHint;
     msg->encoding = cam.encoding;
     msg->pts = cam.pts++;
     msg->flags = p.keyframe ? 1 : 0;

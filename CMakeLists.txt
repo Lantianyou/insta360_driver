@@ -21,7 +21,47 @@ if(INSTA360_BUILD_ROS)
   find_package(ffmpeg_image_transport_msgs REQUIRED)
 endif()
 
-set(SDK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+# Locate the proprietary Insta360 CameraSDK (not redistributed in this repo).
+# Users can pass -DINSTA360_SDK_DIR=..., set the INSTA360_SDK_DIR environment
+# variable, or extract the official CameraSDK archive into ./sdk/.
+if(DEFINED ENV{INSTA360_SDK_DIR} AND NOT "$ENV{INSTA360_SDK_DIR}" STREQUAL "")
+  set(_sdk_dir_default "$ENV{INSTA360_SDK_DIR}")
+else()
+  set(_sdk_dir_default "${CMAKE_CURRENT_SOURCE_DIR}/sdk")
+endif()
+set(INSTA360_SDK_DIR "${_sdk_dir_default}"
+  CACHE PATH "Path to unpacked Insta360 CameraSDK (containing include/ and lib/)")
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+  set(INSTA360_SDK_ARCH "aarch64")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+  set(INSTA360_SDK_ARCH "x86_64")
+else()
+  message(FATAL_ERROR "Unsupported architecture for Insta360 CameraSDK: ${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
+set(_sdk_lib_default "")
+if(DEFINED ENV{INSTA360_SDK_LIB} AND NOT "$ENV{INSTA360_SDK_LIB}" STREQUAL "")
+  set(_sdk_lib_default "$ENV{INSTA360_SDK_LIB}")
+elseif(EXISTS "${INSTA360_SDK_DIR}/lib/${INSTA360_SDK_ARCH}/libCameraSDK.so")
+  set(_sdk_lib_default "${INSTA360_SDK_DIR}/lib/${INSTA360_SDK_ARCH}/libCameraSDK.so")
+else()
+  set(_sdk_lib_default "${INSTA360_SDK_DIR}/lib/libCameraSDK.so")
+endif()
+set(INSTA360_SDK_LIB "${_sdk_lib_default}"
+  CACHE FILEPATH "Path to libCameraSDK.so")
+
+if(NOT EXISTS "${INSTA360_SDK_DIR}/include/camera/camera.h" OR NOT EXISTS "${INSTA360_SDK_LIB}")
+  message(FATAL_ERROR
+    "Insta360 CameraSDK not found.\n"
+    "  Expected header: ${INSTA360_SDK_DIR}/include/camera/camera.h\n"
+    "  Expected library: ${INSTA360_SDK_LIB}\n"
+    "Insta360 CameraSDK is proprietary and not redistributed in this repository.\n"
+    "Apply for Linux CameraSDK (>= 2.1.8 / 2.2.4 for X6 and aarch64) at:\n"
+    "  https://www.insta360.com/sdk/apply\n"
+    "Then either extract it into '${CMAKE_CURRENT_SOURCE_DIR}/sdk' or pass\n"
+    "  INSTA360_SDK_DIR=/path/to/CameraSDK (env var or -DINSTA360_SDK_DIR=...).")
+endif()
 
 # ROS-free reader library
 add_library(insta360_reader SHARED src/reader.cpp)
@@ -31,9 +71,9 @@ target_include_directories(insta360_reader PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 target_include_directories(insta360_reader PRIVATE
-  ${SDK_DIR}/include ${AV_INCLUDE_DIRS})
+  ${INSTA360_SDK_DIR}/include ${AV_INCLUDE_DIRS})
 target_link_libraries(insta360_reader
-  ${SDK_DIR}/lib/libCameraSDK.so ${AV_LIBRARIES})
+  ${INSTA360_SDK_LIB} ${AV_LIBRARIES})
 
 if(INSTA360_BUILD_PYTHON)
   find_package(Python 3.10 COMPONENTS Interpreter Development.Module REQUIRED)
@@ -46,7 +86,7 @@ if(INSTA360_BUILD_PYTHON)
   set_target_properties(insta360_reader PROPERTIES INSTALL_RPATH "$ORIGIN")
   set_target_properties(_core PROPERTIES INSTALL_RPATH "$ORIGIN")
   install(TARGETS _core insta360_reader LIBRARY DESTINATION insta360_driver)
-  install(FILES ${SDK_DIR}/lib/libCameraSDK.so DESTINATION insta360_driver)
+  install(FILES ${INSTA360_SDK_LIB} DESTINATION insta360_driver)
 endif()
 
 if(NOT INSTA360_BUILD_ROS)
@@ -71,7 +111,7 @@ rclcpp_components_register_node(camera_component
 install(TARGETS camera_component insta360_reader
   RUNTIME DESTINATION lib/${PROJECT_NAME}
   LIBRARY DESTINATION lib)
-install(FILES ${SDK_DIR}/lib/libCameraSDK.so DESTINATION lib)
+install(FILES ${INSTA360_SDK_LIB} DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
